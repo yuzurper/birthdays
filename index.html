@@ -135,6 +135,10 @@ function parse(text) {
   return { error: /\d/.test(text) ? 'Finish the date as month/day, like 3/14.' : 'Now add the date, like 3/14.' };
 }
 
+// One entry for each person: "Sam, Lee and Kim 3/14" gives three
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const people = p => p.name.split(/\s*(?:,|&|\+|\band\b)\s*/i).filter(Boolean).map(name => ({ id: newId(), name, m: p.m, d: p.d }));
+
 // Days until the next one, and that date. Feb 29 falls on Feb 28 in other years.
 function upcoming(b) {
   const n = new Date(), today = Date.UTC(n.getFullYear(), n.getMonth(), n.getDate());
@@ -192,7 +196,10 @@ function editor(b) {
     e.preventDefault();
     const p = parse(input.value);
     if (p.error) { hint.textContent = p.error; return; }
-    if (await change(l => l.map(x => x.id === b.id ? { id: b.id, ...p } : x))) { editing = null; render(); toast(`Saved ${p.name}`); }
+    const entries = people(p);
+    if (!entries.length) { hint.textContent = 'Add a name before the date.'; return; }
+    entries[0].id = b.id;
+    if (await change(l => l.flatMap(x => x.id === b.id ? entries : [x]))) { editing = null; render(); toast(`Saved ${p.name}`); }
   };
   actions.append(del, cancel, save);
   box.append(input);
@@ -308,15 +315,16 @@ async function checkReminders() {
 // ---------- Start ----------
 $('entry').oninput = () => {
   const text = $('entry').value.trim(), p = text ? parse(text) : { error: HINT };
-  $('hint').textContent = p.error || `${p.name}, ${MONTHS[p.m - 1]} ${p.d}`;
-  $('add').querySelector('button').disabled = !!p.error;
+  const n = p.error ? 0 : people(p).length;
+  $('hint').textContent = p.error || `${p.name}, ${MONTHS[p.m - 1]} ${p.d}${n > 1 ? ` (${n} people)` : ''}`;
+  $('add').querySelector('button').disabled = !n;
 };
 $('add').onsubmit = async e => {
   e.preventDefault();
   const p = parse($('entry').value.trim());
-  if (p.error) return;
-  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  if (await change(l => [...l, { id, ...p }])) {
+  const entries = p.error ? [] : people(p);
+  if (!entries.length) return;
+  if (await change(l => [...l, ...entries])) {
     $('entry').value = ''; $('entry').oninput(); $('entry').blur();
     render(); toast(`Added ${p.name}`);
   }
