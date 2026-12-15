@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#1b1633">
+  <meta name="apple-mobile-web-app-title" content="Birthdays">
+  <title>Birthdays</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="icon" href="icon-192.png">
+  <style>
+    :root {
+      --room: #1b1633;    /* the room with the lights off */
+      --raised: #2a2349;
+      --text: #f6f1ff;
+      --muted: #a99fcb;
+      --flame: #ffc95c;
+      --pink: #ff9eb5;
+      --mint: #9fe0c6;
+      --sky: #9cc7ff;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { background: var(--room); -webkit-text-size-adjust: 100%; }
+    body {
+      color: var(--text);
+      font: 17px/1.4 ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif;
+      max-width: 520px;
+      margin: 0 auto;
+      padding: calc(20px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom));
+    }
+    button, input { font: inherit; color: inherit; }
+    button { cursor: pointer; border: 0; background: none; touch-action: manipulation; }
+    :focus-visible { outline: 2px solid var(--flame); outline-offset: 2px; }
+    [hidden] { display: none !important; }
+
+    /* The year ahead: one candle for each birthday, the next one lit */
+    .cake { position: relative; height: 74px; margin: 0 4px 22px; border-bottom: 10px solid var(--raised); }
+    .candle { position: absolute; bottom: 0; width: 5px; height: 30px; margin-left: -2px; border-radius: 2px 2px 0 0; background: var(--c); opacity: .6; }
+    .candle.lit { height: 40px; opacity: 1; }
+    .candle.lit::before {
+      content: ''; position: absolute; left: 50%; bottom: calc(100% + 2px); width: 11px; height: 17px; margin-left: -5.5px;
+      background: var(--flame); border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%;
+      box-shadow: 0 0 22px 8px rgba(255, 201, 92, .32);
+      transform-origin: 50% 100%; animation: flicker 2.8s ease-in-out infinite;
+    }
+    @keyframes flicker { 0%, 100% { transform: none; } 40% { transform: scale(.93, 1.07) rotate(1.5deg); } 70% { transform: scale(1.04, .95) rotate(-1.5deg); } }
+    @media (prefers-reduced-motion: reduce) { .candle.lit::before { animation: none; } }
+
+    h1 { font-size: 34px; line-height: 1.12; font-weight: 700; overflow-wrap: anywhere; }
+    .when { color: var(--flame); font-size: 19px; margin-top: 4px; }
+
+    /* Add and edit */
+    form { display: flex; gap: 8px; }
+    #add { margin-top: 26px; }
+    input { flex: 1; min-width: 0; height: 48px; padding: 0 16px; border: 0; border-radius: 14px; background: var(--raised); }
+    input::placeholder { color: var(--muted); opacity: 1; }
+    .primary { height: 48px; padding: 0 20px; border-radius: 14px; background: var(--flame); color: var(--room); font-weight: 700; }
+    .primary:disabled { background: var(--raised); color: var(--muted); }
+    .hint { color: var(--muted); font-size: 15px; min-height: 21px; margin: 8px 16px 0; }
+
+    /* List */
+    h2 { font-size: 17px; font-weight: 700; color: var(--muted); margin: 26px 0 4px; }
+    ul { list-style: none; }
+    .row { display: flex; align-items: baseline; gap: 14px; width: 100%; min-height: 44px; padding: 9px 0; text-align: left; }
+    .row .day { width: 26px; text-align: right; font-weight: 700; color: var(--c); font-variant-numeric: tabular-nums; }
+    .row .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .row .in { color: var(--muted); font-size: 15px; white-space: nowrap; }
+    .edit { padding: 8px 0 14px; }
+    .edit .actions { display: flex; justify-content: space-between; margin-top: 2px; }
+    .link { min-height: 44px; padding: 0 16px; color: var(--text); font-weight: 600; }
+    .link.delete { color: var(--pink); }
+
+    footer { margin-top: 24px; color: var(--muted); font-size: 15px; }
+    footer .primary { width: 100%; font-size: 17px; }
+    footer .link { padding: 0; }
+
+    #toast {
+      position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 2; width: max-content; max-width: calc(100% - 40px);
+      padding: 12px 18px; border-radius: 14px; background: var(--text); color: var(--room); font-weight: 600;
+      opacity: 0; transform: translate(-50%, 12px); pointer-events: none; transition: opacity .2s, transform .2s;
+    }
+    #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  </style>
+</head>
+<body>
+  <main id="app" hidden>
+    <div class="cake" id="cake" aria-hidden="true"></div>
+    <h1 id="next"></h1>
+    <p class="when" id="when"></p>
+    <form id="add">
+      <input id="entry" type="text" aria-label="Name and date" placeholder="Sam 3/14" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+      <button class="primary" disabled>Add</button>
+    </form>
+    <p class="hint" id="hint" aria-live="polite"></p>
+    <div id="list"></div>
+    <footer id="reminders"></footer>
+  </main>
+
+  <main id="locked" hidden>
+    <h1>Open your list</h1>
+    <p class="hint" style="margin: 8px 0 18px">Paste your private Birthdays link here. You only do this once.</p>
+    <form id="unlock">
+      <input id="keybox" type="text" aria-label="Private link" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button class="primary">Open</button>
+    </form>
+  </main>
+
+  <div id="toast" role="status"></div>
+
+<script>
+const API = 'https://birthdays.yunz-msps.workers.dev';
+const VAPID_PUBLIC = 'BPNleOdr2Hq_rqy2JoPALnqxP8SV0TTyzDFFo7Ceqw7FV_FYtxYb7vnt11Oo92oLazjzljeKvUO5UY9qVpYSQTs';
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const COLORS = ['var(--pink)', 'var(--mint)', 'var(--sky)'];
+const HINT = 'Type a name and a date.';
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+
+let key = null, state = { rev: 0, list: [] }, editing = null, busy = false;
+const store = {
+  get(k) { try { return localStorage.getItem('bday_' + k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem('bday_' + k, v); } catch (e) {} }
+};
+
+// ---------- Dates ----------
+const MON = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
+const FORMS = [
+  [/(?:^|\s)(\d{1,2})\s*[\/.-]\s*(\d{1,2})(?:\s*[\/.-]\s*\d{2,4})?(?=\s|$)/, m => [+m[1], +m[2]]],
+  [new RegExp(`(?:^|\\s)(${MON})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?(?=\\s|$)`, 'i'), m => [monthNo(m[1]), +m[2]]],
+  [new RegExp(`(?:^|\\s)(\\d{1,2})(?:st|nd|rd|th)?\\s+(${MON})\\.?(?:,?\\s+\\d{4})?(?=\\s|$)`, 'i'), m => [monthNo(m[2]), +m[1]]]
+];
+const monthNo = s => MONTHS.findIndex(x => x.slice(0, 3).toLowerCase() === s.slice(0, 3).toLowerCase()) + 1;
+
+// "Sam's bday 3/14" gives { name: 'Sam', m: 3, d: 14 }
+function parse(text) {
+  for (const [re, read] of FORMS) {
+    const hit = text.match(re);
+    if (!hit) continue;
+    const [m, d] = read(hit);
+    const name = text.replace(hit[0], ' ').replace(/(?:['’]s)?\s*\b(?:b-?day|birthday)\b/ig, ' ')
+      .replace(/\s+/g, ' ').replace(/^[\s,:-]+|[\s,:-]+$/g, '').slice(0, 100);
+    if (m < 1 || m > 12 || d < 1 || d > new Date(2024, m, 0).getDate()) return { error: 'That date does not exist. Use month/day, like 3/14.' };
+    return name ? { name, m, d } : { error: 'Add a name before the date.' };
+  }
+  return { error: /\d/.test(text) ? 'Finish the date as month/day, like 3/14.' : 'Now add the date, like 3/14.' };
+}
+
+// Days until the next one, and that date. Feb 29 falls on Feb 28 in other years.
+function upcoming(b) {
+  const n = new Date(), today = Date.UTC(n.getFullYear(), n.getMonth(), n.getDate());
+  for (let y = n.getFullYear(); ; y++) {
+    const last = new Date(Date.UTC(y, b.m, 0)).getUTCDate();
+    const t = Date.UTC(y, b.m - 1, Math.min(b.d, last));
+    if (t >= today) return { days: Math.round((t - today) / 864e5), date: new Date(t) };
+  }
+}
+const inDays = n => n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`;
+const join = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+
+// ---------- Screen ----------
+function render() {
+  const all = state.list.map(b => ({ ...b, ...upcoming(b) })).sort((a, b) => a.days - b.days || a.name.localeCompare(b.name));
+  const cake = $('cake'), list = $('list');
+  cake.replaceChildren(); list.replaceChildren();
+
+  const seen = new Set();
+  all.forEach(b => {
+    if (seen.has(b.days)) return;
+    const c = el('i', 'candle' + (b.days === all[0].days ? ' lit' : ''));
+    c.style.left = (b.days / 366 * 100) + '%';
+    c.style.setProperty('--c', COLORS[b.m % 3]);
+    cake.append(c); seen.add(b.days);
+  });
+
+  if (!all.length) {
+    $('next').textContent = 'No birthdays yet';
+    $('when').textContent = 'Add the first one below.';
+  } else {
+    const first = all[0];
+    const day = first.date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+    $('next').textContent = join(all.filter(b => b.days === first.days).map(b => b.name));
+    $('when').textContent = first.days < 2 ? `Birthday ${inDays(first.days)}` : `${day}, ${inDays(first.days)}`;
+  }
+
+  let month = null, ul;
+  all.forEach(b => {
+    const label = b.date.getUTCFullYear() + '-' + b.m;
+    if (label !== month) {
+      month = label; ul = el('ul');
+      list.append(el('h2', '', MONTHS[b.m - 1]), ul);
+    }
+    const li = el('li');
+    li.style.setProperty('--c', COLORS[b.m % 3]);
+    li.append(editing === b.id ? editor(b) : row(b));
+    ul.append(li);
+  });
+}
+
+function row(b) {
+  const r = el('button', 'row');
+  r.append(el('span', 'day', b.d), el('span', 'name', b.name), el('span', 'in', inDays(b.days)));
+  r.onclick = () => { editing = b.id; render(); };
+  return r;
+}
+
+function editor(b) {
+  const f = el('form', 'edit'), box = el('div', 'grow'), input = el('input'), hint = el('p', 'hint'), actions = el('div', 'actions');
+  f.style.display = 'block';
+  input.value = `${b.name} ${b.m}/${b.d}`;
+  input.style.width = '100%';
+  input.setAttribute('aria-label', 'Name and date');
+  input.autocomplete = 'off';
+  input.enterKeyHint = 'done';
+  const save = el('button', 'link', 'Save'), cancel = el('button', 'link', 'Cancel'), del = el('button', 'link delete', 'Delete');
+  cancel.type = del.type = 'button';
+  cancel.onclick = () => { editing = null; render(); };
+  del.onclick = async () => {
+    if (!confirm(`Delete ${b.name}?`)) return;
+    if (await change(l => l.filter(x => x.id !== b.id))) { editing = null; render(); toast(`Deleted ${b.name}`); }
+  };
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const p = parse(input.value);
+    if (p.error) { hint.textContent = p.error; return; }
+    if (await change(l => l.map(x => x.id === b.id ? { id: b.id, ...p } : x))) { editing = null; render(); toast(`Saved ${p.name}`); }
+  };
+  actions.append(del, cancel, save);
+  box.append(input);
+  f.append(box, hint, actions);
+  return f;
+}
+
+let toastTimer;
+function toast(text) {
+  $('toast').textContent = text;
+  $('toast').classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').classList.remove('show'), 3200);
+}
+
+// ---------- Storage ----------
+const api = (method, path, body) => fetch(API + path, {
+  method, headers: { 'X-Key': key, ...(body && { 'Content-Type': 'application/json' }) }, body: body && JSON.stringify(body)
+});
+function keep(s) { state = { rev: s.rev, list: s.list }; store.set('state', JSON.stringify(state)); }
+
+// Nothing changes on screen until the server has saved it.
+async function change(fn) {
+  if (busy) return false;
+  busy = true;
+  try {
+    for (let i = 0; i < 2; i++) {
+      const next = { rev: state.rev + 1, list: fn(state.list) };
+      const res = await api('PUT', '/state', next);
+      if (res.ok) { keep(next); return true; }
+      if (res.status !== 409) break;
+      keep(await res.json()); // another device saved first: apply the change to its list
+    }
+  } catch (e) {} finally { busy = false; }
+  toast('Not saved. Check your connection and try again.');
+  return false;
+}
+
+async function load() {
+  try {
+    const res = await api('GET', '/state');
+    if (res.status === 403) return lock('That link did not work. Paste it again.');
+    if (!res.ok) throw 0;
+    const s = await res.json();
+    if (s.rev >= state.rev) keep(s);
+    if (!editing) render();
+  } catch (e) { toast('Offline. This is your last saved list.'); }
+}
+
+// ---------- Reminders ----------
+const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+function showReminders(mode) {
+  const f = $('reminders');
+  f.replaceChildren();
+  // Above the list until reminders are on, then out of the way below it
+  if (mode === 'on') $('list').after(f); else $('list').before(f);
+  if (mode === 'on') {
+    const b = el('button', 'link', 'Send a test');
+    b.onclick = () => test(b);
+    f.append(el('p', '', 'You get a notification at 9 AM on each birthday.'), b);
+  } else if (mode === 'blocked') {
+    f.append(el('p', '', 'Notifications are blocked. Turn them on in Settings, under Notifications, then Birthdays.'));
+  } else if (mode === 'install') {
+    f.append(el('p', '', 'To get reminders, tap Share, then Add to Home Screen. Then open Birthdays from its icon.'));
+  } else {
+    const b = el('button', 'primary', 'Turn on reminders');
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const answer = await Notification.requestPermission(); // must come first: iOS needs the tap
+        if (answer !== 'granted') return showReminders(answer === 'denied' ? 'blocked' : 'off');
+        await subscribe();
+        showReminders('on');
+        await test();
+      } catch (e) {
+        showReminders('off');
+        toast('Reminders are not on yet. Check your connection and try again.');
+      }
+    };
+    f.append(b);
+  }
+}
+
+async function subscribe() {
+  const reg = await navigator.serviceWorker.ready;
+  const raw = Uint8Array.from(atob(VAPID_PUBLIC.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+  const res = await api('PUT', '/sub', { sub, tz: tz() });
+  if (!res.ok) throw new Error('not saved');
+  return sub;
+}
+
+async function test(button) {
+  if (button) button.disabled = true;
+  try {
+    const res = await api('POST', '/test', { sub: await subscribe() });
+    toast(res.ok ? 'Test sent' : 'The test did not send. Try again in a minute.');
+  } catch (e) { toast('The test did not send. Check your connection.'); }
+  if (button) button.disabled = false;
+}
+
+// On each open, register again, so a lost or changed registration repairs itself.
+async function checkReminders() {
+  if (!canPush) return showReminders('install');
+  if (Notification.permission === 'denied') return showReminders('blocked');
+  if (Notification.permission !== 'granted') return showReminders('off');
+  try { await subscribe(); showReminders('on'); }
+  catch (e) { showReminders(navigator.onLine ? 'off' : 'on'); }
+}
+
+// ---------- Start ----------
+$('entry').oninput = () => {
+  const text = $('entry').value.trim(), p = text ? parse(text) : { error: HINT };
+  $('hint').textContent = p.error || `${p.name}, ${MONTHS[p.m - 1]} ${p.d}`;
+  $('add').querySelector('button').disabled = !!p.error;
+};
+$('add').onsubmit = async e => {
+  e.preventDefault();
+  const p = parse($('entry').value.trim());
+  if (p.error) return;
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  if (await change(l => [...l, { id, ...p }])) {
+    $('entry').value = ''; $('entry').oninput(); $('entry').blur();
+    render(); toast(`Added ${p.name}`);
+  }
+};
+
+function lock(message) {
+  $('app').hidden = true; $('locked').hidden = false;
+  if (message) toast(message);
+}
+$('unlock').onsubmit = e => {
+  e.preventDefault();
+  const v = $('keybox').value.trim(), m = v.match(/k=([\w-]+)/) || v.match(/^([\w-]+)$/);
+  if (!m) return toast('That is not a Birthdays link.');
+  key = m[1]; store.set('key', key); open();
+};
+
+function open() {
+  $('locked').hidden = true; $('app').hidden = false;
+  $('hint').textContent = HINT;
+  render(); load(); checkReminders();
+}
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+const fromLink = location.hash.match(/k=([\w-]+)/);
+key = fromLink ? fromLink[1] : store.get('key');
+try { const s = JSON.parse(store.get('state')); if (s && Array.isArray(s.list)) state = s; } catch (e) {}
+if (key) { store.set('key', key); open(); } else lock();
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && key && !$('app').hidden) { if (!editing) render(); load(); }
+});
+</script>
+</body>
+</html>

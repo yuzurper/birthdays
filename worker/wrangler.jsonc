@@ -1,0 +1,15 @@
+{
+  "name": "birthdays",
+  "main": "index.js",
+  "compatibility_date": "2026-10-01",
+  "triggers": { "crons": ["0 * * * *"] },
+  "observability": { "enabled": true },
+  "kv_namespaces": [
+    { "binding": "DATA", "id": "70ae4199f43b40d7b7d56d4792b30588" }
+  ],
+  "vars": {
+    "APP_URL": "https://yuzurper.github.io/birthdays/",
+    "VAPID_PUBLIC": "BPNleOdr2Hq_rqy2JoPALnqxP8SV0TTyzDFFo7Ceqw7FV_FYtxYb7vnt11Oo92oLazjzljeKvUO5UY9qVpYSQTs"
+  }
+  // Secrets, set with "wrangler secret put": APP_KEY (the key in the phone link), VAPID_PRIVATE (a JWK)
+}
