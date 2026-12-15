@@ -19,8 +19,6 @@
       --muted: #a99fcb;
       --flame: #ffc95c;
       --pink: #ff9eb5;
-      --mint: #9fe0c6;
-      --sky: #9cc7ff;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html { background: var(--room); -webkit-text-size-adjust: 100%; }
@@ -36,25 +34,11 @@
     :focus-visible { outline: 2px solid var(--flame); outline-offset: 2px; }
     [hidden] { display: none !important; }
 
-    /* The year ahead: one candle for each birthday, the next one lit */
-    .cake { position: relative; height: 74px; margin: 0 4px 22px; border-bottom: 10px solid var(--raised); }
-    .candle { position: absolute; bottom: 0; width: 5px; height: 30px; margin-left: -2px; border-radius: 2px 2px 0 0; background: var(--c); opacity: .6; }
-    .candle.lit { height: 40px; opacity: 1; }
-    .candle.lit::before {
-      content: ''; position: absolute; left: 50%; bottom: calc(100% + 2px); width: 11px; height: 17px; margin-left: -5.5px;
-      background: var(--flame); border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%;
-      box-shadow: 0 0 22px 8px rgba(255, 201, 92, .32);
-      transform-origin: 50% 100%; animation: flicker 2.8s ease-in-out infinite;
-    }
-    @keyframes flicker { 0%, 100% { transform: none; } 40% { transform: scale(.93, 1.07) rotate(1.5deg); } 70% { transform: scale(1.04, .95) rotate(-1.5deg); } }
-    @media (prefers-reduced-motion: reduce) { .candle.lit::before { animation: none; } }
-
     h1 { font-size: 34px; line-height: 1.12; font-weight: 700; overflow-wrap: anywhere; }
-    .when { color: var(--flame); font-size: 19px; margin-top: 4px; }
 
     /* Add and edit */
     form { display: flex; gap: 8px; }
-    #add { margin-top: 26px; }
+    #add { margin-top: 20px; }
     input { flex: 1; min-width: 0; height: 48px; padding: 0 16px; border: 0; border-radius: 14px; background: var(--raised); }
     input::placeholder { color: var(--muted); opacity: 1; }
     .primary { height: 48px; padding: 0 20px; border-radius: 14px; background: var(--flame); color: var(--room); font-weight: 700; }
@@ -65,9 +49,14 @@
     h2 { font-size: 17px; font-weight: 700; color: var(--muted); margin: 26px 0 4px; }
     ul { list-style: none; }
     .row { display: flex; align-items: baseline; gap: 14px; width: 100%; min-height: 44px; padding: 9px 0; text-align: left; }
-    .row .day { width: 26px; text-align: right; font-weight: 700; color: var(--c); font-variant-numeric: tabular-nums; }
+    .row .day { width: 26px; text-align: right; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
     .row .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .row .in { color: var(--muted); font-size: 15px; white-space: nowrap; }
+    /* Soon: within two weeks. Today: a solid bar. */
+    .row.soon, .row.soon .day, .row.soon .in { color: var(--flame); }
+    .row.soon .name, .row.soon .in { font-weight: 700; }
+    .row.today { margin: 4px -12px; padding: 9px 12px; width: calc(100% + 24px); border-radius: 14px; background: var(--flame); }
+    .row.today, .row.today .day, .row.today .in { color: var(--room); }
     .edit { padding: 8px 0 14px; }
     .edit .actions { display: flex; justify-content: space-between; margin-top: 2px; }
     .link { min-height: 44px; padding: 0 16px; color: var(--text); font-weight: 600; }
@@ -87,9 +76,7 @@
 </head>
 <body>
   <main id="app" hidden>
-    <div class="cake" id="cake" aria-hidden="true"></div>
-    <h1 id="next"></h1>
-    <p class="when" id="when"></p>
+    <h1>Birthdays</h1>
     <form id="add">
       <input id="entry" type="text" aria-label="Name and date" placeholder="Sam 3/14" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
       <button class="primary" disabled>Add</button>
@@ -114,7 +101,7 @@
 const API = 'https://birthdays.yunz-msps.workers.dev';
 const VAPID_PUBLIC = 'BPNleOdr2Hq_rqy2JoPALnqxP8SV0TTyzDFFo7Ceqw7FV_FYtxYb7vnt11Oo92oLazjzljeKvUO5UY9qVpYSQTs';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const COLORS = ['var(--pink)', 'var(--mint)', 'var(--sky)'];
+const SOON = 14; // days
 const HINT = 'Type a name and a date.';
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -158,32 +145,13 @@ function upcoming(b) {
   }
 }
 const inDays = n => n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`;
-const join = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 
 // ---------- Screen ----------
 function render() {
   const all = state.list.map(b => ({ ...b, ...upcoming(b) })).sort((a, b) => a.days - b.days || a.name.localeCompare(b.name));
-  const cake = $('cake'), list = $('list');
-  cake.replaceChildren(); list.replaceChildren();
-
-  const seen = new Set();
-  all.forEach(b => {
-    if (seen.has(b.days)) return;
-    const c = el('i', 'candle' + (b.days === all[0].days ? ' lit' : ''));
-    c.style.left = (b.days / 366 * 100) + '%';
-    c.style.setProperty('--c', COLORS[b.m % 3]);
-    cake.append(c); seen.add(b.days);
-  });
-
-  if (!all.length) {
-    $('next').textContent = 'No birthdays yet';
-    $('when').textContent = 'Add the first one below.';
-  } else {
-    const first = all[0];
-    const day = first.date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
-    $('next').textContent = join(all.filter(b => b.days === first.days).map(b => b.name));
-    $('when').textContent = first.days < 2 ? `Birthday ${inDays(first.days)}` : `${day}, ${inDays(first.days)}`;
-  }
+  const list = $('list');
+  list.replaceChildren();
+  if (!all.length) list.append(el('h2', '', 'No birthdays yet. Add the first one above.'));
 
   let month = null, ul;
   all.forEach(b => {
@@ -193,14 +161,13 @@ function render() {
       list.append(el('h2', '', MONTHS[b.m - 1]), ul);
     }
     const li = el('li');
-    li.style.setProperty('--c', COLORS[b.m % 3]);
     li.append(editing === b.id ? editor(b) : row(b));
     ul.append(li);
   });
 }
 
 function row(b) {
-  const r = el('button', 'row');
+  const r = el('button', 'row' + (b.days === 0 ? ' today' : b.days <= SOON ? ' soon' : ''));
   r.append(el('span', 'day', b.d), el('span', 'name', b.name), el('span', 'in', inDays(b.days)));
   r.onclick = () => { editing = b.id; render(); };
   return r;
