@@ -48,6 +48,7 @@ const getState = async env => (await env.DATA.get('state', 'json')) || { rev: 0,
 export async function runCron(env, now, push = send) {
   const { list } = await getState(env);
   const { keys } = await env.DATA.list({ prefix: 'sub:' });
+  console.log(`cron: ${list.length} birthdays, ${keys.length} phones`);
   for (const { name: key } of keys) {
     try {
       const rec = await env.DATA.get(key, 'json');
